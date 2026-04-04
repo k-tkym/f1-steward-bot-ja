@@ -76,39 +76,29 @@ func main() {
 			continue
 		}
 
-		// 403エラー回避のため1枚目のツイートを「テキストのみ」にするテスト
-		// URLは2枚目（スレッド内）へ移動。
-		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s\n#f1jp", doc.Title, summary.Conclusion)
+		// 140文字制限（厳守）のシングルツイートを作成
+		// XのURLカウント（常に23文字）を考慮し、余裕を持って135文字相当に調整
+		header := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n", doc.Title)
+		hashtag := "\n#f1jp"
+		urlLabel := "\nリンク: " // URLは別途計算
+
+		// 残り利用可能な文字数を計算（URLを23文字と仮定）
+		// 140 - (header長) - (hashtag長) - (urlLabel長) - 23(URL本体)
+		usedLen := len([]rune(header)) + len([]rune(hashtag)) + len([]rune(urlLabel)) + 23
+		availableForSummary := 140 - usedLen
 		
-		// ツイート文字数（Rune数）を確認してログに出す
-		tweet1Runes := []rune(tweet1)
-		log.Printf("Tweet text: %s\n", tweet1)
-		log.Printf("Tweet length: %d characters\n", len(tweet1Runes))
-
-		// もし140文字制限があるアカウントの場合を考慮。
-		if len(tweet1Runes) > 135 {
-			log.Printf("WARNING: Tweet might be too long, truncating...\n")
-			tweet1 = string(tweet1Runes[:132]) + "..."
+		summaryText := summary.Conclusion
+		if len([]rune(summaryText)) > availableForSummary {
+			summaryText = string([]rune(summaryText)[:availableForSummary-3]) + "..."
 		}
+
+		finalTweet := fmt.Sprintf("%s%s%s%s%s", header, summaryText, urlLabel, doc.URL, hashtag)
 		
-		var threads []string
-		threads = append(threads, tweet1)
+		log.Printf("Tweet content: %s\n", finalTweet)
+		log.Printf("Calculated length (for X): %d characters\n", len([]rune(header))+len([]rune(summaryText))+len([]rune(urlLabel))+23+len([]rune(hashtag)))
 
-		var detailsStr string
-		var detailsArr []string
-		if err := json.Unmarshal(summary.Details, &detailsStr); err == nil {
-			detailsStr = detailsStr // 文字列だった場合
-		} else if err := json.Unmarshal(summary.Details, &detailsArr); err == nil {
-			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
-		}
-
-		if detailsStr != "" || doc.URL != "" {
-			// 詳細とリンクはここにまとめる
-			tweet2 := fmt.Sprintf("【詳細/リンク】\n%s\n\n📄 PDF: %s", detailsStr, doc.URL)
-			threads = append(threads, tweet2)
-		}
-
-		err = twClient.PostThread(threads)
+		// スレッドではなく、シンプルな単一ツイートとして投稿
+		_, err = twClient.PostTweet(finalTweet, "")
 		if err != nil {
 			log.Printf("ERROR: failed to post tweet for %s: %v\n", doc.URL, err)
 			continue
@@ -118,7 +108,7 @@ func main() {
 		hasUpdates = true
 		log.Printf("Successfully processed and posted: %s\n", doc.Title)
 		
-		// Gemini APIのレートリミット（Free Tierは1分間に3回など）を避けるため長めに待機
+		// Gemini APIのレートリミットを避けるために長めに待機
 		time.Sleep(35 * time.Second)
 	}
 
