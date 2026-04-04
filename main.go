@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/k-tkym/f1-steward-bot-ja/ai"
@@ -81,8 +83,17 @@ func main() {
 		
 		var threads []string
 		threads = append(threads, tweet1)
-		if summary.Details != "" {
-			tweet2 := fmt.Sprintf("【詳細】\n%s", summary.Details)
+
+		var detailsStr string
+		var detailsArr []string
+		if err := json.Unmarshal(summary.Details, &detailsStr); err == nil {
+			detailsStr = detailsStr // 文字列だった場合
+		} else if err := json.Unmarshal(summary.Details, &detailsArr); err == nil {
+			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
+		}
+
+		if detailsStr != "" {
+			tweet2 := fmt.Sprintf("【詳細】\n%s", detailsStr)
 			threads = append(threads, tweet2)
 		}
 

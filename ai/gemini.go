@@ -12,8 +12,8 @@ import (
 )
 
 type Summary struct {
-	Conclusion string `json:"conclusion"`
-	Details    string `json:"details"`
+	Conclusion string          `json:"conclusion"`
+	Details    json.RawMessage `json:"details"`
 }
 
 func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summary, error) {
