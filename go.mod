@@ -1,6 +1,6 @@
 module github.com/k-tkym/f1-steward-bot-ja
 
-go 1.25.0
+go 1.26.1
 
 require (
 	github.com/PuerkitoBio/goquery v1.12.0
