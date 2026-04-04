@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -39,6 +40,11 @@ func main() {
 	log.Printf("Fetching documents from %s\n", FIADocumentsURL)
 	docs, err := scraper.FetchDocuments(FIADocumentsURL)
 	if err != nil {
+		var forbiddenErr *scraper.ErrForbidden
+		if errors.As(err, &forbiddenErr) {
+			log.Printf("FIA website returned 403 Forbidden. Skipping this run: %v\n", err)
+			return // 正常終了
+		}
 		log.Fatalf("failed to fetch documents: %v", err)
 	}
 	
