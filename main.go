@@ -91,14 +91,25 @@ func main() {
 		var detailsStr string
 		var detailsArr []string
 		if err := json.Unmarshal(summary.Details, &detailsStr); err == nil {
-			detailsStr = detailsStr // 文字列だった場合
+			// 文字列だった場合
 		} else if err := json.Unmarshal(summary.Details, &detailsArr); err == nil {
 			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
+		} else {
+			log.Printf("failed to unmarshal summary details for %s: %v; raw details: %s", doc.URL, err, string(summary.Details))
+			detailsStr = string(summary.Details)
 		}
 
 		if detailsStr != "" || doc.URL != "" {
-			// 詳細とリンクはここにまとめる
-			tweet2 := fmt.Sprintf("【詳細/リンク】\n%s\n\n📄 PDF: %s", detailsStr, doc.URL)
+			// 詳細とリンクはここにまとめる（140文字制限を考慮）
+			linkPart := fmt.Sprintf("\n\n📄 PDF: %s", doc.URL)
+			// 残り利用可能な文字数。URLは常に23文字、改行等を含めて計算
+			availableForDetails := 140 - (23 + 10) 
+			
+			if len([]rune(detailsStr)) > availableForDetails {
+				detailsStr = string([]rune(detailsStr)[:availableForDetails-3]) + "..."
+			}
+
+			tweet2 := fmt.Sprintf("【詳細/リンク】\n%s%s", detailsStr, linkPart)
 			threads = append(threads, tweet2)
 		}
 

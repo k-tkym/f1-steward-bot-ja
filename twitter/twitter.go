@@ -26,6 +26,7 @@ type Client struct {
 }
 
 func NewClient(cfg Config) *Client {
+	rand.Seed(time.Now().UnixNano())
 	config := oauth1.NewConfig(cfg.ConsumerKey, cfg.ConsumerSecret)
 	token := oauth1.NewToken(cfg.AccessToken, cfg.AccessTokenSecret)
 	httpClient := config.Client(oauth1.NoContext, token)
@@ -105,6 +106,11 @@ func (c *Client) PostThread(tweets []string) ([]string, error) {
 	var lastID string
 
 	for i, t := range tweets {
+		if i > 0 {
+			// 成功したツイートの間にも3秒程度のベースディレイを設ける（スパム判定回避）
+			time.Sleep(3 * time.Second)
+		}
+
 		var id string
 		var err error
 
@@ -127,12 +133,13 @@ func (c *Client) PostThread(tweets []string) ([]string, error) {
 
 			var apiErr *APIError
 			if errors.As(err, &apiErr) {
-				// 429 (Too Many Requests) や 500番台はリトライ対象
-				if apiErr.StatusCode == 429 || apiErr.StatusCode >= 500 {
+				// 429 (Too Many Requests), 500番台, 
+				// および特定の一時的制限の可能性がある 403 (Forbidden) をリトライ対象とする
+				if apiErr.StatusCode == 429 || apiErr.StatusCode >= 500 || apiErr.StatusCode == 403 {
 					log.Printf("API error %d on thread index %d: %s. Retrying...", apiErr.StatusCode, i, apiErr.Body)
 					continue
 				}
-				// 403 / 401 などのクライアント・権限エラーはリトライしても無駄なケースが多い
+				// 401 などの認証エラーはリトライしても無駄なので即停止
 				log.Printf("Non-retryable API error %d on thread index %d: %s", apiErr.StatusCode, i, apiErr.Body)
 				break
 			} else {
