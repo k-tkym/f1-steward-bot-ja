@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"math/rand"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/k-tkym/f1-steward-bot-ja/ai"
@@ -13,6 +16,10 @@ import (
 	"github.com/k-tkym/f1-steward-bot-ja/state"
 	"github.com/k-tkym/f1-steward-bot-ja/twitter"
 )
+
+func init() {
+	rand.Seed(time.Now().UnixNano())
+}
 
 const (
 	FIADocumentsURL = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14"
@@ -80,31 +87,65 @@ func main() {
 			continue
 		}
 
-		// 140文字制限（厳守）のシングルツイートを作成
-		// XのURLカウント（常に23文字）を考慮し、余裕を持って135文字相当に調整
-		header := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n", doc.Title)
-		hashtag := "\n#f1jp"
-		urlLabel := "\nリンク: " // URLは別途計算
-
-		// 残り利用可能な文字数を計算（URLを23文字と仮定）
-		// 140 - (header長) - (hashtag長) - (urlLabel長) - 23(URL本体)
-		usedLen := len([]rune(header)) + len([]rune(hashtag)) + len([]rune(urlLabel)) + 23
-		availableForSummary := 140 - usedLen
+		// スレッド投稿モードに戻してエラーを追跡する
+		// 1枚目（親）の文字数制限チェック
+		titlePart := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n", doc.Title)
+		hashtagPart := "\n#f1jp"
+		availableForConclusion := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
 		
-		summaryText := summary.Conclusion
-		if len([]rune(summaryText)) > availableForSummary {
-			summaryText = string([]rune(summaryText)[:availableForSummary-3]) + "..."
+		conclusionText := summary.Conclusion
+		if len([]rune(conclusionText)) > availableForConclusion {
+			conclusionText = string([]rune(conclusionText)[:availableForConclusion-3]) + "..."
+		}
+		tweet1 := fmt.Sprintf("%s%s%s", titlePart, conclusionText, hashtagPart)
+		
+		var threads []string
+		threads = append(threads, tweet1)
+
+		var detailsStr string
+		var detailsArr []string
+		if err := json.Unmarshal(summary.Details, &detailsStr); err == nil {
+			// 文字列だった場合
+		} else if err := json.Unmarshal(summary.Details, &detailsArr); err == nil {
+			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
+		} else {
+			log.Printf("failed to unmarshal summary details for %s: %v; raw details: %s", doc.URL, err, string(summary.Details))
+			detailsStr = string(summary.Details)
 		}
 
-		finalTweet := fmt.Sprintf("%s%s%s%s%s", header, summaryText, urlLabel, doc.URL, hashtag)
-		
-		log.Printf("Tweet content: %s\n", finalTweet)
-		log.Printf("Calculated length (for X): %d characters\n", len([]rune(header))+len([]rune(summaryText))+len([]rune(urlLabel))+23+len([]rune(hashtag)))
+		if detailsStr != "" || doc.URL != "" {
+			// 詳細とリンクはここにまとめる（140文字制限を考慮）
+			bodyPrefix := "【詳細/リンク】\n"
+			linkPrefix := "\n\n📄 PDF: "
+			linkPart := ""
 
-		// スレッドではなく、シンプルな単一ツイートとして投稿
-		_, err = twClient.PostTweet(finalTweet, "")
+			usedRunes := len([]rune(bodyPrefix))
+			if doc.URL != "" {
+				linkPart = linkPrefix + doc.URL
+				// URLは投稿時に t.co により常に 23 文字として扱われる
+				usedRunes += len([]rune(linkPrefix)) + 23
+			}
+
+			availableForDetails := 140 - usedRunes
+			if len([]rune(detailsStr)) > availableForDetails {
+				if availableForDetails <= 0 {
+					detailsStr = ""
+				} else if availableForDetails < 3 {
+					detailsStr = string([]rune(detailsStr)[:availableForDetails])
+				} else {
+					detailsStr = string([]rune(detailsStr)[:availableForDetails-3]) + "..."
+				}
+			}
+
+			tweet2 := fmt.Sprintf("%s%s%s", bodyPrefix, detailsStr, linkPart)
+			threads = append(threads, tweet2)
+		}
+
+		log.Printf("Attempting to post thread with %d tweets...\n", len(threads))
+		postedIDs, err := twClient.PostThread(threads)
 		if err != nil {
-			log.Printf("ERROR: failed to post tweet for %s: %v\n", doc.URL, err)
+			log.Printf("ERROR: failed to post thread for %s: %+v\n", doc.URL, err)
+			log.Printf("Successfully posted IDs before failure: %v\n", postedIDs)
 			continue
 		}
 
