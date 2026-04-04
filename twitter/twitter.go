@@ -162,6 +162,4 @@ func (c *Client) PostThread(tweets []string) ([]string, error) {
 		postedIDs = append(postedIDs, id)
 	}
 	return postedIDs, nil
-	}
-	return postedIDs, nil
 }

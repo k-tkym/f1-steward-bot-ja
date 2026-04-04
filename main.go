@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -95,7 +94,13 @@ func main() {
 		
 		availableForTweet1 := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
 		if len([]rune(decisionText)) > availableForTweet1 {
-			decisionText = string([]rune(decisionText)[:availableForTweet1-3]) + "..."
+			if availableForTweet1 <= 0 {
+				decisionText = ""
+			} else if availableForTweet1 < 3 {
+				decisionText = string([]rune(decisionText)[:availableForTweet1])
+			} else {
+				decisionText = string([]rune(decisionText)[:availableForTweet1-3]) + "..."
+			}
 		}
 		tweet1 := fmt.Sprintf("%s%s%s", titlePart, decisionText, hashtagPart)
 		
@@ -103,13 +108,20 @@ func main() {
 		threads = append(threads, tweet1)
 
 		// --- 2枚目：理由と背景 ---
-		if len(summary.Reasoning) > 0 {
+		reasoningArr := summary.GetReasoning()
+		if len(reasoningArr) > 0 {
 			bodyPrefix := "【判決の理由】\n"
-			reasoningStr := "- " + strings.Join(summary.Reasoning, "\n- ")
+			reasoningStr := "- " + strings.Join(reasoningArr, "\n- ")
 			
 			availableForTweet2 := 140 - len([]rune(bodyPrefix))
 			if len([]rune(reasoningStr)) > availableForTweet2 {
-				reasoningStr = string([]rune(reasoningStr)[:availableForTweet2-3]) + "..."
+				if availableForTweet2 <= 0 {
+					reasoningStr = ""
+				} else if availableForTweet2 < 3 {
+					reasoningStr = string([]rune(reasoningStr)[:availableForTweet2])
+				} else {
+					reasoningStr = string([]rune(reasoningStr)[:availableForTweet2-3]) + "..."
+				}
 			}
 			tweet2 := fmt.Sprintf("%s%s", bodyPrefix, reasoningStr)
 			threads = append(threads, tweet2)
@@ -129,16 +141,21 @@ func main() {
 			
 			linkPrefix := "\n\n📄 PDFリンク: "
 			linkPart := ""
-			usedRunes := len([]rune(bodyPrefix)) + len([]rune(metaStr))
+			fixedUsedRunes := len([]rune(bodyPrefix))
 			if doc.URL != "" {
 				linkPart = linkPrefix + doc.URL
-				usedRunes += len([]rune(linkPrefix)) + 23 // t.co
+				fixedUsedRunes += len([]rune(linkPrefix)) + 23 // t.co
 			}
 
-			availableForMeta := 140 - usedRunes
-			// metaStrが長すぎることは稀だが、一応ガード
-			if usedRunes > 140 && len(metaParts) > 0 {
-				metaStr = metaParts[0] // 規定のみにするなど
+			availableForMeta := 140 - fixedUsedRunes
+			if len([]rune(metaStr)) > availableForMeta {
+				if availableForMeta <= 0 {
+					metaStr = ""
+				} else if availableForMeta < 3 {
+					metaStr = string([]rune(metaStr)[:availableForMeta])
+				} else {
+					metaStr = string([]rune(metaStr)[:availableForMeta-3]) + "..."
+				}
 			}
 
 			tweet3 := fmt.Sprintf("%s%s%s", bodyPrefix, metaStr, linkPart)

@@ -12,11 +12,24 @@ import (
 )
 
 type Summary struct {
-	Decision      string   `json:"decision"`       // 結論（判決）
-	Facts         string   `json:"facts"`          // 実情（何が起きたか）
-	Reasoning     []string `json:"reasoning"`      // 判決の理由（箇条書き）
-	Regulation    string   `json:"regulation"`     // 該当する規則
-	PenaltyPoints string   `json:"penalty_points"` // ペナルティポイント（あれば）
+	Decision      string          `json:"decision"`       // 結論（判決）
+	Facts         string          `json:"facts"`          // 実情（何が起きたか）
+	ReasoningRaw  json.RawMessage `json:"reasoning"`      // 判決の理由（JSONそのまま）
+	Regulation    string          `json:"regulation"`     // 該当する規則
+	PenaltyPoints string          `json:"penalty_points"` // ペナルティポイント（あれば）
+}
+
+// GetReasoning は、Reasoning を []string に正規化して返します。
+func (s *Summary) GetReasoning() []string {
+	var arr []string
+	if err := json.Unmarshal(s.ReasoningRaw, &arr); err == nil {
+		return arr
+	}
+	var str string
+	if err := json.Unmarshal(s.ReasoningRaw, &str); err == nil {
+		return []string{str}
+	}
+	return nil
 }
 
 func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summary, error) {
