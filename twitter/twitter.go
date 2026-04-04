@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/dghubble/oauth1"
 )
@@ -73,7 +74,11 @@ func (c *Client) PostTweet(text string, replyToID string) (string, error) {
 
 func (c *Client) PostThread(tweets []string) error {
 	var lastID string
-	for _, t := range tweets {
+	for i, t := range tweets {
+		if i > 0 {
+			// スレッドの連続投稿時、Xサーバー側のスパム判定や同期遅延を回避するため少し待つ
+			time.Sleep(3 * time.Second)
+		}
 		id, err := c.PostTweet(t, lastID)
 		if err != nil {
 			return err
