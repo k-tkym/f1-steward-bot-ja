@@ -12,8 +12,11 @@ import (
 )
 
 type Summary struct {
-	Conclusion string          `json:"conclusion"`
-	Details    json.RawMessage `json:"details"`
+	Decision      string   `json:"decision"`       // 結論（判決）
+	Facts         string   `json:"facts"`          // 実情（何が起きたか）
+	Reasoning     []string `json:"reasoning"`      // 判決の理由（箇条書き）
+	Regulation    string   `json:"regulation"`     // 該当する規則
+	PenaltyPoints string   `json:"penalty_points"` // ペナルティポイント（あれば）
 }
 
 func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summary, error) {
@@ -48,8 +51,11 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 X（Twitter）にスレッド形式で投稿するためのデータとして使われます。
 
 {
-  "conclusion": "60文字以内の結論。ペナルティなどが誰に科されたのか端的に。",
-  "details": "追加のスレッドにぶら下げるための詳細な理由や背景の要約（箇条書きなどを使い分かりやすく。必ず配列ではなく1つの文字列として出力してください）。"
+  "decision": "判決の要約（例：5秒タイムペナルティ、追加措置なし、等）。40文字以内。",
+  "facts": "何が起きたのかの簡潔な説明（例：1コーナーで車1と車2が接触）。60文字以内。",
+  "reasoning": ["スチュワードがそう判断した理由を、箇条書きの配列で出力してください。有力な証拠（映像、テレメトリ等）への言及を含めてください"],
+  "regulation": "違反したとされる規則（例：競技規約 第33.3条）。不明な場合は空文字。",
+  "penalty_points": "付与されたペナルティポイント（例：2ポイント）。なしの場合は空文字。"
 }
 `
 	// Document Blob
