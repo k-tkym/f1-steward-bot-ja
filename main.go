@@ -80,6 +80,8 @@ func main() {
 			continue
 		}
 
+		// API のレート制限（15RPM）を考慮して5秒待機
+		time.Sleep(5 * time.Second)
 		summary, err := ai.AnalyzeDocument(ctx, geminiKey, doc.URL)
 		if err != nil {
 			log.Printf("ERROR: failed to analyze document %s: %v\n", doc.URL, err)
