@@ -42,10 +42,15 @@ func FetchDocuments(url string) ([]Document, error) {
 				title = strings.Split(title, "\n")[0] // 先頭行のみ採用
 				title = strings.TrimSpace(title)
 			}
-			
-			fullURL := href
-			if strings.HasPrefix(href, "/") {
-				fullURL = "https://www.fia.com" + href
+
+			// ファイル名部分にスペース等が含まれている場合を考慮しURLエンコードする
+			dir, file := path.Split(href)
+			encodedFile := url.PathEscape(file)
+			encodedHref := dir + encodedFile
+
+			fullURL := encodedHref
+			if strings.HasPrefix(encodedHref, "/") {
+				fullURL = "https://www.fia.com" + encodedHref
 			}
 
 			documents = append(documents, Document{
