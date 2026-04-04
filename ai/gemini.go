@@ -55,7 +55,7 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 	}
 	defer client.Close()
 
-	model := client.GenerativeModel("gemini-2.0-flash")
+	model := client.GenerativeModel("gemini-1.5-flash")
 	model.ResponseMIMEType = "application/json"
 	
 	prompt := `
