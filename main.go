@@ -86,65 +86,68 @@ func main() {
 			continue
 		}
 
-		// --- 1枚目：ヘッドライン（結論） ---
-		titlePart := fmt.Sprintf("【FIA 判決速報】\n📄 %s\n\n", doc.Title)
+		// --- 1枚目：ヘッドライン（結論やハイライト） ---
+		titlePart := fmt.Sprintf("【FIA Documents】\n📄 %s\n\n", doc.Title)
 		hashtagPart := "\n#f1jp"
-		// 結論（判決）を優先
-		decisionText := fmt.Sprintf("⚖️ 判決: %s\n🏎️ 事実: %s", summary.Decision, summary.Facts)
+		
+		categoryEmoji := "📑"
+		if strings.Contains(summary.Category, "裁定") || strings.Contains(summary.Category, "ペナルティ") {
+			categoryEmoji = "⚖️"
+		} else if strings.Contains(summary.Category, "結果") || strings.Contains(summary.Category, "タイム") || strings.Contains(summary.Category, "グリッド") {
+			categoryEmoji = "⏱️"
+		}
+		
+		headlineText := fmt.Sprintf("%s [%s]\n%s", categoryEmoji, summary.Category, summary.Headline)
 		
 		availableForTweet1 := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
-		if len([]rune(decisionText)) > availableForTweet1 {
+		if len([]rune(headlineText)) > availableForTweet1 {
 			if availableForTweet1 <= 0 {
-				decisionText = ""
+				headlineText = ""
 			} else if availableForTweet1 < 3 {
-				decisionText = string([]rune(decisionText)[:availableForTweet1])
+				headlineText = string([]rune(headlineText)[:availableForTweet1])
 			} else {
-				decisionText = string([]rune(decisionText)[:availableForTweet1-3]) + "..."
+				headlineText = string([]rune(headlineText)[:availableForTweet1-3]) + "..."
 			}
 		}
-		tweet1 := fmt.Sprintf("%s%s%s", titlePart, decisionText, hashtagPart)
+		tweet1 := fmt.Sprintf("%s%s%s", titlePart, headlineText, hashtagPart)
 		
 		var threads []string
 		threads = append(threads, tweet1)
 
-		// --- 2枚目：理由と背景 ---
-		reasoningArr := summary.GetReasoning()
-		if len(reasoningArr) > 0 {
-			bodyPrefix := "【判決の理由】\n"
-			reasoningStr := "- " + strings.Join(reasoningArr, "\n- ")
+		// --- 2枚目：要点（箇条書き） ---
+		keyPointsArr := summary.GetKeyPoints()
+		if len(keyPointsArr) > 0 {
+			bodyPrefix := "【要点・詳細】\n"
+			keyPointsStr := "- " + strings.Join(keyPointsArr, "\n- ")
 			
 			availableForTweet2 := 140 - len([]rune(bodyPrefix))
-			if len([]rune(reasoningStr)) > availableForTweet2 {
+			if len([]rune(keyPointsStr)) > availableForTweet2 {
 				if availableForTweet2 <= 0 {
-					reasoningStr = ""
+					keyPointsStr = ""
 				} else if availableForTweet2 < 3 {
-					reasoningStr = string([]rune(reasoningStr)[:availableForTweet2])
+					keyPointsStr = string([]rune(keyPointsStr)[:availableForTweet2])
 				} else {
-					reasoningStr = string([]rune(reasoningStr)[:availableForTweet2-3]) + "..."
+					keyPointsStr = string([]rune(keyPointsStr)[:availableForTweet2-3]) + "..."
 				}
 			}
-			tweet2 := fmt.Sprintf("%s%s", bodyPrefix, reasoningStr)
+			tweet2 := fmt.Sprintf("%s%s", bodyPrefix, keyPointsStr)
 			threads = append(threads, tweet2)
 		}
 
-		// --- 3枚目：詳細データとリンク ---
-		if summary.Regulation != "" || summary.PenaltyPoints != "" || doc.URL != "" {
-			bodyPrefix := "【詳細データ】\n"
-			metaParts := []string{}
-			if summary.Regulation != "" {
-				metaParts = append(metaParts, fmt.Sprintf("📑 違反規定: %s", summary.Regulation))
+		// --- 3枚目：補足データとリンク ---
+		if summary.ExtraInfo != "" || doc.URL != "" {
+			bodyPrefix := "【補足データ】\n"
+			metaStr := ""
+			if summary.ExtraInfo != "" {
+				metaStr = fmt.Sprintf("📌 %s", summary.ExtraInfo)
 			}
-			if summary.PenaltyPoints != "" {
-				metaParts = append(metaParts, fmt.Sprintf("💳 Pポイント: %s", summary.PenaltyPoints))
-			}
-			metaStr := strings.Join(metaParts, "\n")
 			
 			linkPrefix := "\n\n📄 PDFリンク: "
 			linkPart := ""
 			fixedUsedRunes := len([]rune(bodyPrefix))
 			if doc.URL != "" {
 				linkPart = linkPrefix + doc.URL
-				fixedUsedRunes += len([]rune(linkPrefix)) + 23 // t.co
+				fixedUsedRunes += len([]rune(linkPrefix)) + 23 // t.coのURL文字数換算
 			}
 
 			availableForMeta := 140 - fixedUsedRunes
@@ -158,8 +161,11 @@ func main() {
 				}
 			}
 
-			tweet3 := fmt.Sprintf("%s%s%s", bodyPrefix, metaStr, linkPart)
-			threads = append(threads, tweet3)
+			// metaStrもdoc.URLも空なら3枚目は不要
+			if metaStr != "" || linkPart != "" {
+				tweet3 := fmt.Sprintf("%s%s%s", bodyPrefix, metaStr, linkPart)
+				threads = append(threads, tweet3)
+			}
 		}
 
 		log.Printf("Attempting to post thread with %d tweets...\n", len(threads))
