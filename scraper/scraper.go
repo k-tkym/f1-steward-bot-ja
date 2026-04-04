@@ -15,6 +15,15 @@ type Document struct {
 	URL   string
 }
 
+type ErrForbidden struct {
+	StatusCode int
+	Status     string
+}
+
+func (e *ErrForbidden) Error() string {
+	return fmt.Sprintf("status code error: %d %s", e.StatusCode, e.Status)
+}
+
 // FetchDocuments fetches the decision documents from the given FIA championship URL
 func FetchDocuments(targetURL string) ([]Document, error) {
 	resp, err := http.Get(targetURL)
@@ -23,6 +32,9 @@ func FetchDocuments(targetURL string) ([]Document, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusForbidden {
+		return nil, &ErrForbidden{StatusCode: resp.StatusCode, Status: resp.Status}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("status code error: %d %s", resp.StatusCode, resp.Status)
 	}
