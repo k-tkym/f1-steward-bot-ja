@@ -2,8 +2,8 @@ name: Check and Post F1 Documents
 
 on:
   schedule:
-    # 15分ごとに実行
-    - cron: '*/15 * * * *'
+    # PrivateリポジトリのActions無料枠（月2000分）を超えないように30分ごとに実行
+    - cron: '*/30 * * * *'
   workflow_dispatch: # 手動実行用
 
 permissions:
