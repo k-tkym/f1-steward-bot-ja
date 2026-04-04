@@ -12,21 +12,20 @@ import (
 )
 
 type Summary struct {
-	Decision      string          `json:"decision"`       // 結論（判決）
-	Facts         string          `json:"facts"`          // 実情（何が起きたか）
-	ReasoningRaw  json.RawMessage `json:"reasoning"`      // 判決の理由（JSONそのまま）
-	Regulation    string          `json:"regulation"`     // 該当する規則
-	PenaltyPoints string          `json:"penalty_points"` // ペナルティポイント（あれば）
+	Category      string          `json:"category"`   // ドキュメントの種類
+	Headline      string          `json:"headline"`   // 主要な通知内容
+	KeyPointsRaw  json.RawMessage `json:"key_points"` // 詳細な要点（JSONそのまま）
+	ExtraInfo     string          `json:"extra_info"` // 補足データ
 }
 
-// GetReasoning は、Reasoning を []string に正規化して返します。
-func (s *Summary) GetReasoning() []string {
+// GetKeyPoints は、KeyPointsを []string に正規化して返します。
+func (s *Summary) GetKeyPoints() []string {
 	var arr []string
-	if err := json.Unmarshal(s.ReasoningRaw, &arr); err == nil {
+	if err := json.Unmarshal(s.KeyPointsRaw, &arr); err == nil {
 		return arr
 	}
 	var str string
-	if err := json.Unmarshal(s.ReasoningRaw, &str); err == nil {
+	if err := json.Unmarshal(s.KeyPointsRaw, &str); err == nil {
 		return []string{str}
 	}
 	return nil
@@ -60,15 +59,15 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 	model.ResponseMIMEType = "application/json"
 	
 	prompt := `
-あなたはF1の専門的なアシスタントです。提供されたFIAスチュワードの公式判決ドキュメント（PDF）を読み取り、以下のJSONフォーマットに従って日本語で要約を出力してください。
+あなたはF1の専門的なアシスタントです。提供されたFIAの公式ドキュメント（PDF）を読み取り、以下のJSONフォーマットに従って日本語で要約を出力してください。
+裁定やペナルティのドキュメントに限らず、セッション結果（タイムシート、スターティンググリッドなど）や技術レポート、レースディレクターの手記など、あらゆる種類に対応してください。
 X（Twitter）にスレッド形式で投稿するためのデータとして使われます。
 
 {
-  "decision": "判決の要約（例：5秒タイムペナルティ、追加措置なし、等）。40文字以内。",
-  "facts": "何が起きたのかの簡潔な説明（例：1コーナーで車1と車2が接触）。60文字以内。",
-  "reasoning": ["スチュワードがそう判断した理由を、箇条書きの配列で出力してください。有力な証拠（映像、テレメトリ等）への言及を含めてください"],
-  "regulation": "違反したとされる規則（例：競技規約 第33.3条）。不明な場合は空文字。",
-  "penalty_points": "付与されたペナルティポイント（例：2ポイント）。なしの場合は空文字。"
+  "category": "ドキュメントの種類を短く（例：スチュワード裁定、FP1結果、技術レポート、公式通知など）。20文字以内。",
+  "headline": "1枚目のツイート用の主要な内容（結論やトップニュース）。40文字以内。",
+  "key_points": ["2枚目以降で伝えるべき詳細内容の箇条書き（3〜5個程度）。セッション結果ならトップ3とタイム、裁定なら事実と処罰の理由など。"],
+  "extra_info": "注目すべきデータ（ペナルティポイント、関連規則、天候、その他特記事項など）。なければ空文字。"
 }
 `
 	// Document Blob
