@@ -101,11 +101,15 @@ func main() {
 
 		if detailsStr != "" || doc.URL != "" {
 			// 詳細とリンクはここにまとめる（140文字制限を考慮）
-			linkPart := fmt.Sprintf("\n\n📄 PDF: %s", doc.URL)
-			// 残り利用可能な文字数。URLは常に23文字、改行等を含めて計算
-			availableForDetails := 140 - (23 + 10) 
+			linkPart := ""
+			availableForDetails := 140
+			if doc.URL != "" {
+				linkPart = fmt.Sprintf("\n\n📄 PDF: %s", doc.URL)
+				// URLは常に23文字として扱い、ラベル・改行分も加味して計算
+				availableForDetails -= 23 + 10
+			}
 			
-			if len([]rune(detailsStr)) > availableForDetails {
+			if detailsStr != "" && len([]rune(detailsStr)) > availableForDetails {
 				detailsStr = string([]rune(detailsStr)[:availableForDetails-3]) + "..."
 			}
 
