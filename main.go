@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -87,58 +86,86 @@ func main() {
 			continue
 		}
 
-		// スレッド投稿モードに戻してエラーを追跡する
-		// 1枚目（親）の文字数制限チェック
-		titlePart := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n", doc.Title)
+		// --- 1枚目：ヘッドライン（結論やハイライト） ---
+		titlePart := fmt.Sprintf("【FIA Documents】\n📄 %s\n\n", doc.Title)
 		hashtagPart := "\n#f1jp"
-		availableForConclusion := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
 		
-		conclusionText := summary.Conclusion
-		if len([]rune(conclusionText)) > availableForConclusion {
-			conclusionText = string([]rune(conclusionText)[:availableForConclusion-3]) + "..."
+		categoryEmoji := "📑"
+		if strings.Contains(summary.Category, "裁定") || strings.Contains(summary.Category, "ペナルティ") {
+			categoryEmoji = "⚖️"
+		} else if strings.Contains(summary.Category, "結果") || strings.Contains(summary.Category, "タイム") || strings.Contains(summary.Category, "グリッド") {
+			categoryEmoji = "⏱️"
 		}
-		tweet1 := fmt.Sprintf("%s%s%s", titlePart, conclusionText, hashtagPart)
+		
+		headlineText := fmt.Sprintf("%s [%s]\n%s", categoryEmoji, summary.Category, summary.Headline)
+		
+		availableForTweet1 := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
+		if len([]rune(headlineText)) > availableForTweet1 {
+			if availableForTweet1 <= 0 {
+				headlineText = ""
+			} else if availableForTweet1 < 3 {
+				headlineText = string([]rune(headlineText)[:availableForTweet1])
+			} else {
+				headlineText = string([]rune(headlineText)[:availableForTweet1-3]) + "..."
+			}
+		}
+		tweet1 := fmt.Sprintf("%s%s%s", titlePart, headlineText, hashtagPart)
 		
 		var threads []string
 		threads = append(threads, tweet1)
 
-		var detailsStr string
-		var detailsArr []string
-		if err := json.Unmarshal(summary.Details, &detailsStr); err == nil {
-			// 文字列だった場合
-		} else if err := json.Unmarshal(summary.Details, &detailsArr); err == nil {
-			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
-		} else {
-			log.Printf("failed to unmarshal summary details for %s: %v; raw details: %s", doc.URL, err, string(summary.Details))
-			detailsStr = string(summary.Details)
+		// --- 2枚目：要点（箇条書き） ---
+		keyPointsArr := summary.GetKeyPoints()
+		if len(keyPointsArr) > 0 {
+			bodyPrefix := "【要点・詳細】\n"
+			keyPointsStr := "- " + strings.Join(keyPointsArr, "\n- ")
+			
+			availableForTweet2 := 140 - len([]rune(bodyPrefix))
+			if len([]rune(keyPointsStr)) > availableForTweet2 {
+				if availableForTweet2 <= 0 {
+					keyPointsStr = ""
+				} else if availableForTweet2 < 3 {
+					keyPointsStr = string([]rune(keyPointsStr)[:availableForTweet2])
+				} else {
+					keyPointsStr = string([]rune(keyPointsStr)[:availableForTweet2-3]) + "..."
+				}
+			}
+			tweet2 := fmt.Sprintf("%s%s", bodyPrefix, keyPointsStr)
+			threads = append(threads, tweet2)
 		}
 
-		if detailsStr != "" || doc.URL != "" {
-			// 詳細とリンクはここにまとめる（140文字制限を考慮）
-			bodyPrefix := "【詳細/リンク】\n"
-			linkPrefix := "\n\n📄 PDF: "
+		// --- 3枚目：補足データとリンク ---
+		if summary.ExtraInfo != "" || doc.URL != "" {
+			bodyPrefix := "【補足データ】\n"
+			metaStr := ""
+			if summary.ExtraInfo != "" {
+				metaStr = fmt.Sprintf("📌 %s", summary.ExtraInfo)
+			}
+			
+			linkPrefix := "\n\n📄 PDFリンク: "
 			linkPart := ""
-
-			usedRunes := len([]rune(bodyPrefix))
+			fixedUsedRunes := len([]rune(bodyPrefix))
 			if doc.URL != "" {
 				linkPart = linkPrefix + doc.URL
-				// URLは投稿時に t.co により常に 23 文字として扱われる
-				usedRunes += len([]rune(linkPrefix)) + 23
+				fixedUsedRunes += len([]rune(linkPrefix)) + 23 // t.coのURL文字数換算
 			}
 
-			availableForDetails := 140 - usedRunes
-			if len([]rune(detailsStr)) > availableForDetails {
-				if availableForDetails <= 0 {
-					detailsStr = ""
-				} else if availableForDetails < 3 {
-					detailsStr = string([]rune(detailsStr)[:availableForDetails])
+			availableForMeta := 140 - fixedUsedRunes
+			if len([]rune(metaStr)) > availableForMeta {
+				if availableForMeta <= 0 {
+					metaStr = ""
+				} else if availableForMeta < 3 {
+					metaStr = string([]rune(metaStr)[:availableForMeta])
 				} else {
-					detailsStr = string([]rune(detailsStr)[:availableForDetails-3]) + "..."
+					metaStr = string([]rune(metaStr)[:availableForMeta-3]) + "..."
 				}
 			}
 
-			tweet2 := fmt.Sprintf("%s%s%s", bodyPrefix, detailsStr, linkPart)
-			threads = append(threads, tweet2)
+			// metaStrもdoc.URLも空なら3枚目は不要
+			if metaStr != "" || linkPart != "" {
+				tweet3 := fmt.Sprintf("%s%s%s", bodyPrefix, metaStr, linkPart)
+				threads = append(threads, tweet3)
+			}
 		}
 
 		log.Printf("Attempting to post thread with %d tweets...\n", len(threads))

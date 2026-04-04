@@ -12,8 +12,23 @@ import (
 )
 
 type Summary struct {
-	Conclusion string          `json:"conclusion"`
-	Details    json.RawMessage `json:"details"`
+	Category      string          `json:"category"`   // ドキュメントの種類
+	Headline      string          `json:"headline"`   // 主要な通知内容
+	KeyPointsRaw  json.RawMessage `json:"key_points"` // 詳細な要点（JSONそのまま）
+	ExtraInfo     string          `json:"extra_info"` // 補足データ
+}
+
+// GetKeyPoints は、KeyPointsを []string に正規化して返します。
+func (s *Summary) GetKeyPoints() []string {
+	var arr []string
+	if err := json.Unmarshal(s.KeyPointsRaw, &arr); err == nil {
+		return arr
+	}
+	var str string
+	if err := json.Unmarshal(s.KeyPointsRaw, &str); err == nil {
+		return []string{str}
+	}
+	return nil
 }
 
 func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summary, error) {
@@ -44,12 +59,15 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 	model.ResponseMIMEType = "application/json"
 	
 	prompt := `
-あなたはF1の専門的なアシスタントです。提供されたFIAスチュワードの公式判決ドキュメント（PDF）を読み取り、以下のJSONフォーマットに従って日本語で要約を出力してください。
+あなたはF1の専門的なアシスタントです。提供されたFIAの公式ドキュメント（PDF）を読み取り、以下のJSONフォーマットに従って日本語で要約を出力してください。
+裁定やペナルティのドキュメントに限らず、セッション結果（タイムシート、スターティンググリッドなど）や技術レポート、レースディレクターの手記など、あらゆる種類に対応してください。
 X（Twitter）にスレッド形式で投稿するためのデータとして使われます。
 
 {
-  "conclusion": "60文字以内の結論。ペナルティなどが誰に科されたのか端的に。",
-  "details": "追加のスレッドにぶら下げるための詳細な理由や背景の要約（箇条書きなどを使い分かりやすく。必ず配列ではなく1つの文字列として出力してください）。"
+  "category": "ドキュメントの種類を短く（例：スチュワード裁定、FP1結果、技術レポート、公式通知など）。20文字以内。",
+  "headline": "1枚目のツイート用の主要な内容（結論やトップニュース）。40文字以内。",
+  "key_points": ["2枚目以降で伝えるべき詳細内容の箇条書き（3〜5個程度）。セッション結果ならトップ3とタイム、裁定なら事実と処罰の理由など。"],
+  "extra_info": "注目すべきデータ（ペナルティポイント、関連規則、天候、その他特記事項など）。なければ空文字。"
 }
 `
 	// Document Blob
