@@ -26,7 +26,6 @@ type Client struct {
 }
 
 func NewClient(cfg Config) *Client {
-	rand.Seed(time.Now().UnixNano())
 	config := oauth1.NewConfig(cfg.ConsumerKey, cfg.ConsumerSecret)
 	token := oauth1.NewToken(cfg.AccessToken, cfg.AccessTokenSecret)
 	httpClient := config.Client(oauth1.NoContext, token)
@@ -131,23 +130,38 @@ func (c *Client) PostThread(tweets []string) ([]string, error) {
 				break
 			}
 
+			// リトライ可否の判定
+			shouldRetry := false
 			var apiErr *APIError
 			if errors.As(err, &apiErr) {
-				// 429 (Too Many Requests), 500番台, 
-				// および特定の一時的制限の可能性がある 403 (Forbidden) をリトライ対象とする
+				// 429 (Too Many Requests), 500番台, 403 (一時的制限の可能性) はリトライ
 				if apiErr.StatusCode == 429 || apiErr.StatusCode >= 500 || apiErr.StatusCode == 403 {
+					shouldRetry = true
 					log.Printf("API error %d on thread index %d: %s. Retrying...", apiErr.StatusCode, i, apiErr.Body)
-					continue
 				}
-				// 401 などの認証エラーはリトライしても無駄なので即停止
-				log.Printf("Non-retryable API error %d on thread index %d: %s", apiErr.StatusCode, i, apiErr.Body)
-				break
 			} else {
-				// ネットワークエラーなどはリトライ
-				log.Printf("Network/parsing error on thread index %d: %v. Retrying...", i, err)
-				continue
+				// ネットワークエラー等の一時的エラー（タイムアウト等）をリトライ対象にする
+				var netErr net.Error
+				if errors.As(err, &netErr) && (netErr.Timeout() || netErr.Temporary()) {
+					shouldRetry = true
+					log.Printf("Temporary network error on thread index %d: %v. Retrying...", i, err)
+				}
+			}
+
+			if !shouldRetry {
+				log.Printf("Non-retryable error on thread index %d: %v", i, err)
+				break
 			}
 		}
+
+		if err != nil {
+			return postedIDs, fmt.Errorf("failed at thread index %d (reply_to=%s): %w", i, lastID, err)
+		}
+		lastID = id
+		postedIDs = append(postedIDs, id)
+	}
+	return postedIDs, nil
+}
 
 		if err != nil {
 			return postedIDs, fmt.Errorf("failed at thread index %d (reply_to=%s): %w", i, lastID, err)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand"
 	"os"
 	"strings"
 	"time"
@@ -15,6 +16,10 @@ import (
 	"github.com/k-tkym/f1-steward-bot-ja/state"
 	"github.com/k-tkym/f1-steward-bot-ja/twitter"
 )
+
+func init() {
+	rand.Seed(time.Now().UnixNano())
+}
 
 const (
 	FIADocumentsURL = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14"
@@ -83,7 +88,16 @@ func main() {
 		}
 
 		// スレッド投稿モードに戻してエラーを追跡する
-		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s\n#f1jp", doc.Title, summary.Conclusion)
+		// 1枚目（親）の文字数制限チェック
+		titlePart := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n", doc.Title)
+		hashtagPart := "\n#f1jp"
+		availableForConclusion := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
+		
+		conclusionText := summary.Conclusion
+		if len([]rune(conclusionText)) > availableForConclusion {
+			conclusionText = string([]rune(conclusionText)[:availableForConclusion-3]) + "..."
+		}
+		tweet1 := fmt.Sprintf("%s%s%s", titlePart, conclusionText, hashtagPart)
 		
 		var threads []string
 		threads = append(threads, tweet1)
@@ -101,19 +115,29 @@ func main() {
 
 		if detailsStr != "" || doc.URL != "" {
 			// 詳細とリンクはここにまとめる（140文字制限を考慮）
+			bodyPrefix := "【詳細/リンク】\n"
+			linkPrefix := "\n\n📄 PDF: "
 			linkPart := ""
-			availableForDetails := 140
+
+			usedRunes := len([]rune(bodyPrefix))
 			if doc.URL != "" {
-				linkPart = fmt.Sprintf("\n\n📄 PDF: %s", doc.URL)
-				// URLは常に23文字として扱い、ラベル・改行分も加味して計算
-				availableForDetails -= 23 + 10
-			}
-			
-			if detailsStr != "" && len([]rune(detailsStr)) > availableForDetails {
-				detailsStr = string([]rune(detailsStr)[:availableForDetails-3]) + "..."
+				linkPart = linkPrefix + doc.URL
+				// URLは投稿時に t.co により常に 23 文字として扱われる
+				usedRunes += len([]rune(linkPrefix)) + 23
 			}
 
-			tweet2 := fmt.Sprintf("【詳細/リンク】\n%s%s", detailsStr, linkPart)
+			availableForDetails := 140 - usedRunes
+			if len([]rune(detailsStr)) > availableForDetails {
+				if availableForDetails <= 0 {
+					detailsStr = ""
+				} else if availableForDetails < 3 {
+					detailsStr = string([]rune(detailsStr)[:availableForDetails])
+				} else {
+					detailsStr = string([]rune(detailsStr)[:availableForDetails-3]) + "..."
+				}
+			}
+
+			tweet2 := fmt.Sprintf("%s%s%s", bodyPrefix, detailsStr, linkPart)
 			threads = append(threads, tweet2)
 		}
 
