@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/k-tkym/f1-steward-bot-ja/ai"
@@ -80,31 +82,31 @@ func main() {
 			continue
 		}
 
-		// 140文字制限（厳守）のシングルツイートを作成
-		// XのURLカウント（常に23文字）を考慮し、余裕を持って135文字相当に調整
-		header := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n", doc.Title)
-		hashtag := "\n#f1jp"
-		urlLabel := "\nリンク: " // URLは別途計算
-
-		// 残り利用可能な文字数を計算（URLを23文字と仮定）
-		// 140 - (header長) - (hashtag長) - (urlLabel長) - 23(URL本体)
-		usedLen := len([]rune(header)) + len([]rune(hashtag)) + len([]rune(urlLabel)) + 23
-		availableForSummary := 140 - usedLen
+		// スレッド投稿モードに戻してエラーを追跡する
+		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s\n#f1jp", doc.Title, summary.Conclusion)
 		
-		summaryText := summary.Conclusion
-		if len([]rune(summaryText)) > availableForSummary {
-			summaryText = string([]rune(summaryText)[:availableForSummary-3]) + "..."
+		var threads []string
+		threads = append(threads, tweet1)
+
+		var detailsStr string
+		var detailsArr []string
+		if err := json.Unmarshal(summary.Details, &detailsStr); err == nil {
+			detailsStr = detailsStr // 文字列だった場合
+		} else if err := json.Unmarshal(summary.Details, &detailsArr); err == nil {
+			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
 		}
 
-		finalTweet := fmt.Sprintf("%s%s%s%s%s", header, summaryText, urlLabel, doc.URL, hashtag)
-		
-		log.Printf("Tweet content: %s\n", finalTweet)
-		log.Printf("Calculated length (for X): %d characters\n", len([]rune(header))+len([]rune(summaryText))+len([]rune(urlLabel))+23+len([]rune(hashtag)))
+		if detailsStr != "" || doc.URL != "" {
+			// 詳細とリンクはここにまとめる
+			tweet2 := fmt.Sprintf("【詳細/リンク】\n%s\n\n📄 PDF: %s", detailsStr, doc.URL)
+			threads = append(threads, tweet2)
+		}
 
-		// スレッドではなく、シンプルな単一ツイートとして投稿
-		_, err = twClient.PostTweet(finalTweet, "")
+		log.Printf("Attempting to post thread with %d tweets...\n", len(threads))
+		postedIDs, err := twClient.PostThread(threads)
 		if err != nil {
-			log.Printf("ERROR: failed to post tweet for %s: %v\n", doc.URL, err)
+			log.Printf("ERROR: failed to post thread for %s: %+v\n", doc.URL, err)
+			log.Printf("Successfully posted IDs before failure: %v\n", postedIDs)
 			continue
 		}
 
