@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/google/generative-ai-go/genai"
 	"google.golang.org/api/option"
@@ -64,11 +65,14 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 X（Twitter）にスレッド形式で投稿するためのデータとして使われます。
 
 {
-  "category": "ドキュメントの種類を短く（例：スチュワード裁定、FP1結果、技術レポート、公式通知など）。20文字以内。",
-  "headline": "1枚目のツイート用の主要な内容（結論やトップニュース）。40文字以内。",
-  "key_points": ["2枚目以降で伝えるべき詳細内容の箇条書き（3〜5個程度）。セッション結果ならトップ3とタイム、裁定なら事実と処罰の理由など。"],
-  "extra_info": "注目すべきデータ（ペナルティポイント、関連規則、天候、その他特記事項など）。なければ空文字。"
+  "category": "ドキュメントの種類（20文字以内）",
+  "headline": "主要な内容（40文字以内）",
+  "key_points": ["詳細内容の箇条書き（3〜5個程度）"],
+  "extra_info": "補足データ。なければ空文字。"
 }
+
+※重要: 出力は必ず厳密なJSON形式のみとし、Markdownのコードブロック（ ```json ）で囲まないでください。
+※重要: 文字列内に改行を含める場合は、必ずエスケープされた '\n' を使用し、生の改行コード（LF）を含めないでください。
 `
 	// Document Blob
 	pdfBlob := genai.Blob{
@@ -92,8 +96,20 @@ X（Twitter）にスレッド形式で投稿するためのデータとして使
 	}
 
 	var summary Summary
-	if err := json.Unmarshal([]byte(textPart), &summary); err != nil {
-		return nil, fmt.Errorf("failed to parse json from gemini: %w (raw: %s)", err, textPart)
+	cleanText := string(textPart)
+	// Markdownコードブロックが混入した場合の除去
+	cleanText = strings.TrimPrefix(cleanText, "```json")
+	cleanText = strings.TrimPrefix(cleanText, "```")
+	cleanText = strings.TrimSuffix(cleanText, "```")
+	cleanText = strings.TrimSpace(cleanText)
+
+	// JSON文字列内の「生の改行」をエスケープされた "\n" に置換（簡易的な対応）
+	// 本来はクォート内のみを置換すべきだが、AIの出力が単一のJSONオブジェクトであることを前提に
+	// 制御文字としての改行を無害化する。
+	cleanText = strings.ReplaceAll(cleanText, "\n", " ")
+
+	if err := json.Unmarshal([]byte(cleanText), &summary); err != nil {
+		return nil, fmt.Errorf("failed to parse json from gemini: %w (raw: %s)", err, cleanText)
 	}
 
 	return &summary, nil
