@@ -3,6 +3,8 @@ package scraper
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"path"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -14,8 +16,8 @@ type Document struct {
 }
 
 // FetchDocuments fetches the decision documents from the given FIA championship URL
-func FetchDocuments(url string) ([]Document, error) {
-	resp, err := http.Get(url)
+func FetchDocuments(targetURL string) ([]Document, error) {
+	resp, err := http.Get(targetURL)
 	if err != nil {
 		return nil, fmt.Errorf("http get error: %w", err)
 	}
