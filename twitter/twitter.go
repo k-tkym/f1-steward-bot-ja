@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
 	"time"
 
@@ -161,13 +162,6 @@ func (c *Client) PostThread(tweets []string) ([]string, error) {
 		postedIDs = append(postedIDs, id)
 	}
 	return postedIDs, nil
-}
-
-		if err != nil {
-			return postedIDs, fmt.Errorf("failed at thread index %d (reply_to=%s): %w", i, lastID, err)
-		}
-		lastID = id
-		postedIDs = append(postedIDs, id)
 	}
 	return postedIDs, nil
 }
