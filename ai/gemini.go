@@ -48,8 +48,8 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 X（Twitter）にスレッド形式で投稿するためのデータとして使われます。
 
 {
-  "conclusion": "140文字以内の結論。ペナルティなどが誰に科されたのか端的に。",
-  "details": "追加のスレッドにぶら下げるための詳細な理由や背景の要約（箇条書きなどを使い分かりやすく）。"
+  "conclusion": "80文字以内の結論。ペナルティなどが誰に科されたのか端的に。",
+  "details": "追加のスレッドにぶら下げるための詳細な理由や背景の要約（箇条書きなどを使い分かりやすく。必ず配列ではなく1つの文字列として出力してください）。"
 }
 `
 	// Document Blob

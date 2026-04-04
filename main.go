@@ -78,8 +78,17 @@ func main() {
 
 		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s\n\nリンク: %s", doc.Title, summary.Conclusion, doc.URL)
 		
-		// 140文字（全角・半角混じり）で長すぎるとエラーになるため、API側の制限には注意が必要だが
-		// Geminiに140文字以内と指示しているため概ね問題ない想定。
+		// ツイート文字数（Rune数）を確認してログに出す
+		tweet1Runes := []rune(tweet1)
+		log.Printf("Tweet text: %s\n", tweet1)
+		log.Printf("Tweet length: %d characters\n", len(tweet1Runes))
+
+		// もし140文字制限があるアカウントの場合を考慮。
+		// Xの公式カウントはリンクを23文字固定とするが、ここでは単純にRune数で130文字程度に抑える。
+		if len(tweet1Runes) > 135 {
+			log.Printf("WARNING: Tweet might be too long, truncating...\n")
+			tweet1 = string(tweet1Runes[:132]) + "..."
+		}
 		
 		var threads []string
 		threads = append(threads, tweet1)
