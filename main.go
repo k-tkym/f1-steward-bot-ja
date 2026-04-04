@@ -76,7 +76,9 @@ func main() {
 			continue
 		}
 
-		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s\n\nリンク: %s", doc.Title, summary.Conclusion, doc.URL)
+		// 403エラー回避のため1枚目のツイートを「テキストのみ」にするテスト
+		// URLは2枚目（スレッド内）へ移動。
+		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s", doc.Title, summary.Conclusion)
 		
 		// ツイート文字数（Rune数）を確認してログに出す
 		tweet1Runes := []rune(tweet1)
@@ -84,7 +86,6 @@ func main() {
 		log.Printf("Tweet length: %d characters\n", len(tweet1Runes))
 
 		// もし140文字制限があるアカウントの場合を考慮。
-		// Xの公式カウントはリンクを23文字固定とするが、ここでは単純にRune数で130文字程度に抑える。
 		if len(tweet1Runes) > 135 {
 			log.Printf("WARNING: Tweet might be too long, truncating...\n")
 			tweet1 = string(tweet1Runes[:132]) + "..."
@@ -101,8 +102,9 @@ func main() {
 			detailsStr = "- " + strings.Join(detailsArr, "\n- ") // 配列だった場合
 		}
 
-		if detailsStr != "" {
-			tweet2 := fmt.Sprintf("【詳細】\n%s", detailsStr)
+		if detailsStr != "" || doc.URL != "" {
+			// 詳細とリンクはここにまとめる
+			tweet2 := fmt.Sprintf("【詳細/リンク】\n%s\n\n📄 PDF: %s", detailsStr, doc.URL)
 			threads = append(threads, tweet2)
 		}
 
@@ -116,8 +118,8 @@ func main() {
 		hasUpdates = true
 		log.Printf("Successfully processed and posted: %s\n", doc.Title)
 		
-		// Gemini API及びTwitter APIのレートリミット対策
-		time.Sleep(10 * time.Second)
+		// Gemini APIのレートリミット（Free Tierは1分間に3回など）を避けるため長めに待機
+		time.Sleep(35 * time.Second)
 	}
 
 	if hasUpdates {
