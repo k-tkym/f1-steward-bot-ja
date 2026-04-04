@@ -78,7 +78,7 @@ func main() {
 
 		// 403エラー回避のため1枚目のツイートを「テキストのみ」にするテスト
 		// URLは2枚目（スレッド内）へ移動。
-		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s", doc.Title, summary.Conclusion)
+		tweet1 := fmt.Sprintf("【FIA Documents 新着】\n📄 %s\n\n%s\n#f1jp", doc.Title, summary.Conclusion)
 		
 		// ツイート文字数（Rune数）を確認してログに出す
 		tweet1Runes := []rune(tweet1)
