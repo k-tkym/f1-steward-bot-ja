@@ -97,15 +97,10 @@ X（Twitter）にスレッド形式で投稿するためのデータとして使
 
 	var summary Summary
 	cleanText := string(textPart)
-	// Markdownコードブロックが混入した場合の除去
 	cleanText = strings.TrimPrefix(cleanText, "```json")
 	cleanText = strings.TrimPrefix(cleanText, "```")
 	cleanText = strings.TrimSuffix(cleanText, "```")
 	cleanText = strings.TrimSpace(cleanText)
-
-	// JSON文字列内の「生の改行」をエスケープされた "\n" に置換（簡易的な対応）
-	// 本来はクォート内のみを置換すべきだが、AIの出力が単一のJSONオブジェクトであることを前提に
-	// 制御文字としての改行を無害化する。
 	cleanText = strings.ReplaceAll(cleanText, "\n", " ")
 
 	if err := json.Unmarshal([]byte(cleanText), &summary); err != nil {
