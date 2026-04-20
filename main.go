@@ -60,11 +60,27 @@ func main() {
 		docs[i], docs[opp] = docs[opp], docs[i]
 	}
 
+	// 複数のAPIキーをパース
+	var geminiKeys []string
+	if geminiKey != "" {
+		for _, k := range strings.Split(geminiKey, ",") {
+			if trimmed := strings.TrimSpace(k); trimmed != "" {
+				geminiKeys = append(geminiKeys, trimmed)
+			}
+		}
+	}
+
+	if len(geminiKeys) == 0 {
+		log.Println("WARNING: No valid GEMINI_API_KEY(S) found.")
+	}
+
 	twClient := twitter.NewClient(twConfig)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	hasUpdates := false
+	keyIndex := 0
+
 	for _, doc := range docs {
 		if st.IsProcessed(doc.URL) {
 			continue
@@ -72,23 +88,30 @@ func main() {
 
 		log.Printf("Processing new document: %s\n", doc.Title)
 
-		if geminiKey == "" || twConfig.ConsumerKey == "" {
+		if len(geminiKeys) == 0 || twConfig.ConsumerKey == "" {
 			log.Printf("Skipping posting due to missing credentials. URL: %s", doc.URL)
-			// dry run時や初回実行時は過去ドキュメントをすべて処理済みにするため、URLだけ記録する
 			st.MarkProcessed(doc.URL)
 			hasUpdates = true
 			continue
 		}
 
-		// API のレート制限（15RPM）を考慮して5秒待機
-		time.Sleep(5 * time.Second)
-		summary, err := ai.AnalyzeDocument(ctx, geminiKey, doc.URL)
+		// API キーをローテーション
+		currentKey := geminiKeys[keyIndex%len(geminiKeys)]
+		keyIndex++
+
+		// API のレート制限を考慮して待機（キーが複数あるので少し短縮可能だが、安全のため20秒程度は確保）
+		log.Printf("Analyzing document using key %s...\n", currentKey[:8]+"...")
+		if hasUpdates {
+			time.Sleep(20 * time.Second)
+		}
+
+		summary, err := ai.AnalyzeDocument(ctx, currentKey, doc.URL)
 		if err != nil {
 			log.Printf("ERROR: failed to analyze document %s: %v\n", doc.URL, err)
 			continue
 		}
 
-		// --- 1枚目：ヘッドライン（結論やハイライト） ---
+		// --- 投稿内容の構成 ---
 		titlePart := fmt.Sprintf("【FIA Documents】\n📄 %s\n\n", doc.Title)
 		hashtagPart := "\n#f1jp"
 		
@@ -98,9 +121,8 @@ func main() {
 		} else if strings.Contains(summary.Category, "結果") || strings.Contains(summary.Category, "タイム") || strings.Contains(summary.Category, "グリッド") {
 			categoryEmoji = "⏱️"
 		}
-		
+
 		headlineText := fmt.Sprintf("%s [%s]\n%s", categoryEmoji, summary.Category, summary.Headline)
-		
 		availableForTweet1 := 140 - (len([]rune(titlePart)) + len([]rune(hashtagPart)))
 		if len([]rune(headlineText)) > availableForTweet1 {
 			if availableForTweet1 <= 0 {
@@ -116,12 +138,11 @@ func main() {
 		var threads []string
 		threads = append(threads, tweet1)
 
-		// --- 2枚目：要点（箇条書き） ---
+		// --- 要点と詳細 ---
 		keyPointsArr := summary.GetKeyPoints()
 		if len(keyPointsArr) > 0 {
 			bodyPrefix := "【要点・詳細】\n"
 			keyPointsStr := "- " + strings.Join(keyPointsArr, "\n- ")
-			
 			availableForTweet2 := 140 - len([]rune(bodyPrefix))
 			if len([]rune(keyPointsStr)) > availableForTweet2 {
 				if availableForTweet2 <= 0 {
@@ -136,22 +157,20 @@ func main() {
 			threads = append(threads, tweet2)
 		}
 
-		// --- 3枚目：補足データとリンク ---
+		// --- 補足とリンク ---
 		if summary.ExtraInfo != "" || doc.URL != "" {
 			bodyPrefix := "【補足データ】\n"
 			metaStr := ""
 			if summary.ExtraInfo != "" {
 				metaStr = fmt.Sprintf("📌 %s", summary.ExtraInfo)
 			}
-			
 			linkPrefix := "\n\n📄 PDFリンク: "
 			linkPart := ""
 			fixedUsedRunes := len([]rune(bodyPrefix))
 			if doc.URL != "" {
 				linkPart = linkPrefix + doc.URL
-				fixedUsedRunes += len([]rune(linkPrefix)) + 23 // t.coのURL文字数換算
+				fixedUsedRunes += len([]rune(linkPrefix)) + 23
 			}
-
 			availableForMeta := 140 - fixedUsedRunes
 			if len([]rune(metaStr)) > availableForMeta {
 				if availableForMeta <= 0 {
@@ -162,28 +181,20 @@ func main() {
 					metaStr = string([]rune(metaStr)[:availableForMeta-3]) + "..."
 				}
 			}
-
-			// metaStrもdoc.URLも空なら3枚目は不要
 			if metaStr != "" || linkPart != "" {
 				tweet3 := fmt.Sprintf("%s%s%s", bodyPrefix, metaStr, linkPart)
 				threads = append(threads, tweet3)
 			}
 		}
 
-		log.Printf("Attempting to post thread with %d tweets...\n", len(threads))
-		postedIDs, err := twClient.PostThread(threads)
-		if err != nil {
-			log.Printf("ERROR: failed to post thread for %s: %+v\n", doc.URL, err)
-			log.Printf("Successfully posted IDs before failure: %v\n", postedIDs)
+		log.Printf("Posting thread (%d tweets) for %s...\n", len(threads), doc.Title)
+		if _, err := twClient.PostThread(threads); err != nil {
+			log.Printf("ERROR: failed to post thread for %s: %v\n", doc.URL, err)
 			continue
 		}
 
 		st.MarkProcessed(doc.URL)
 		hasUpdates = true
-		log.Printf("Successfully processed and posted: %s\n", doc.Title)
-		
-		// Gemini APIのレートリミットを避けるために長めに待機
-		time.Sleep(35 * time.Second)
 	}
 
 	if hasUpdates {
