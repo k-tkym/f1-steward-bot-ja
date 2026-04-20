@@ -138,52 +138,61 @@ func main() {
 		var threads []string
 		threads = append(threads, tweet1)
 
-		// --- 要点と詳細 ---
+		// --- 要点と詳細（動的分割） ---
 		keyPointsArr := summary.GetKeyPoints()
 		if len(keyPointsArr) > 0 {
 			bodyPrefix := "【要点・詳細】\n"
-			keyPointsStr := "- " + strings.Join(keyPointsArr, "\n- ")
-			availableForTweet2 := 140 - len([]rune(bodyPrefix))
-			if len([]rune(keyPointsStr)) > availableForTweet2 {
-				if availableForTweet2 <= 0 {
-					keyPointsStr = ""
-				} else if availableForTweet2 < 3 {
-					keyPointsStr = string([]rune(keyPointsStr)[:availableForTweet2])
+			currentTweetBody := bodyPrefix
+			
+			for i, point := range keyPointsArr {
+				pointLine := fmt.Sprintf("- %s\n", point)
+				// 新しい行を追加しても制限（140文字）を超えないかチェック
+				// 余裕を見て130文字程度で分割
+				if len([]rune(currentTweetBody+pointLine)) > 130 {
+					// 現在のバッファを投稿用に追加
+					threads = append(threads, strings.TrimSpace(currentTweetBody))
+					// 次のツイートの準備
+					currentTweetBody = "【要点・続き】\n" + pointLine
 				} else {
-					keyPointsStr = string([]rune(keyPointsStr)[:availableForTweet2-3]) + "..."
+					currentTweetBody += pointLine
+				}
+
+				// 最後の要素の場合、残りを追加
+				if i == len(keyPointsArr)-1 {
+					threads = append(threads, strings.TrimSpace(currentTweetBody))
 				}
 			}
-			tweet2 := fmt.Sprintf("%s%s", bodyPrefix, keyPointsStr)
-			threads = append(threads, tweet2)
 		}
 
-		// --- 補足とリンク ---
+		// --- 補足とリンク（動的分割） ---
 		if summary.ExtraInfo != "" || doc.URL != "" {
 			bodyPrefix := "【補足データ】\n"
 			metaStr := ""
 			if summary.ExtraInfo != "" {
 				metaStr = fmt.Sprintf("📌 %s", summary.ExtraInfo)
 			}
-			linkPrefix := "\n\n📄 PDFリンク: "
+			
 			linkPart := ""
-			fixedUsedRunes := len([]rune(bodyPrefix))
 			if doc.URL != "" {
-				linkPart = linkPrefix + doc.URL
-				fixedUsedRunes += len([]rune(linkPrefix)) + 23
+				linkPart = "\n\n📄 PDFリンク: " + doc.URL
 			}
-			availableForMeta := 140 - fixedUsedRunes
-			if len([]rune(metaStr)) > availableForMeta {
-				if availableForMeta <= 0 {
-					metaStr = ""
-				} else if availableForMeta < 3 {
-					metaStr = string([]rune(metaStr)[:availableForMeta])
-				} else {
-					metaStr = string([]rune(metaStr)[:availableForMeta-3]) + "..."
+
+			fullMetaContent := bodyPrefix + metaStr + linkPart
+			// リンク(23文字換算)を除いたテキスト部分が長い場合は分割
+			// ※ここでは簡略化のため、全体が長い場合に分割する
+			if len([]rune(fullMetaContent)) > 135 {
+				// 前半（テキスト）
+				tweet3 := bodyPrefix + metaStr
+				if len([]rune(tweet3)) > 135 {
+					tweet3 = string([]rune(tweet3)[:132]) + "..."
 				}
-			}
-			if metaStr != "" || linkPart != "" {
-				tweet3 := fmt.Sprintf("%s%s%s", bodyPrefix, metaStr, linkPart)
 				threads = append(threads, tweet3)
+				// 後半（リンクのみ）
+				if doc.URL != "" {
+					threads = append(threads, "【公式ソース】\n📄 PDF: "+doc.URL)
+				}
+			} else if fullMetaContent != bodyPrefix {
+				threads = append(threads, fullMetaContent)
 			}
 		}
 
