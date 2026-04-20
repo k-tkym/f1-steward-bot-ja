@@ -60,19 +60,26 @@ func AnalyzeDocument(ctx context.Context, apiKey string, pdfURL string) (*Summar
 	model.ResponseMIMEType = "application/json"
 	
 	prompt := `
-あなたはF1の専門的なアシスタントです。提供されたFIAの公式ドキュメント（PDF）を読み取り、以下のJSONフォーマットに従って日本語で要約を出力してください。
-裁定やペナルティのドキュメントに限らず、セッション結果（タイムシート、スターティンググリッドなど）や技術レポート、レースディレクターの手記など、あらゆる種類に対応してください。
-X（Twitter）にスレッド形式で投稿するためのデータとして使われます。
+あなたはF1の高度な専門知識を持つシニア・アナリストです。提供されたFIA公式ドキュメント（PDF）を精査し、その内容を詳細かつ専門的に【日本語】で要約してJSON形式で出力してください。
+単なる概要だけでなく、以下の要素を含めるようにしてください：
+- 事案の発生理由と背景（該当する場合）
+- 関連する規定（FIA規則の条項など）
+- 具体的なペナルティの内容、またはセッション結果の重要な変化
+- 技術的な詳細（パーツ、テレメトリ、タイムなど）があれば必ず含める
 
+出力JSONフォーマット（すべて日本語で記述すること）：
 {
   "category": "ドキュメントの種類（20文字以内）",
-  "headline": "主要な内容（40文字以内）",
-  "key_points": ["詳細内容の箇条書き（3〜5個程度）"],
-  "extra_info": "補足データ。なければ空文字。"
+  "headline": "主要な内容の要約（40文字以内）",
+  "key_points": [
+    "詳細な分析（5〜10個程度）。テレメトリの解釈、規定の適用理由などを日本語で専門的に詳しく解説。"
+  ],
+  "extra_info": "補足、主要な数値データ、他チームへの影響など。"
 }
 
-※重要: 出力は必ず厳密なJSON形式のみとし、Markdownのコードブロック（` + "```json" + `）で囲まないでください。
-※重要: 文字列内に改行を含める場合は、必ずエスケープされた '\n' を使用し、生の改行コード（LF）を含めないでください。
+※重要: 出力は必ず日本語で行い、厳密なJSON形式のみとしてください。Markdownのコードブロックで囲まないでください。
+※重要: 文字列内改行は '\n' でエスケープしてください。
+※重要: 簡潔にまとめる必要はありません。F1ファンが満足するような、深みのある濃い情報を【日本語】で出力してください。
 `
 	// Document Blob
 	pdfBlob := genai.Blob{
@@ -97,16 +104,22 @@ X（Twitter）にスレッド形式で投稿するためのデータとして使
 
 	var summary Summary
 	cleanText := string(textPart)
-	// Markdownコードブロックが混入した場合の除去
+	
+	// アプリケーション側での泥臭いサニタイズ
+	// 1. Markdownコードブロック（```json, ```）の完全除去
 	cleanText = strings.TrimPrefix(cleanText, "```json")
 	cleanText = strings.TrimPrefix(cleanText, "```")
 	cleanText = strings.TrimSuffix(cleanText, "```")
 	cleanText = strings.TrimSpace(cleanText)
 
-	// JSON文字列内の「生の改行」をエスケープされた "\n" に置換（簡易的な対応）
-	// 本来はクォート内のみを置換すべきだが、AIの出力が単一のJSONオブジェクトであることを前提に
-	// 制御文字としての改行を無害化する。
+	// 2. AIによる誤ったエスケープ（\"）の除去
+	//    JSON内でのダブルクォートのエスケープだが、カテゴリ名や見出しに含まれる場合は単なるクォートとして扱う
+	cleanText = strings.ReplaceAll(cleanText, "\\\"", "\"")
+
+	// 3. 制御文字や生の改行の除去（JSON構造を破壊するため）
 	cleanText = strings.ReplaceAll(cleanText, "\n", " ")
+	cleanText = strings.ReplaceAll(cleanText, "\r", " ")
+	cleanText = strings.ReplaceAll(cleanText, "\t", " ")
 
 	if err := json.Unmarshal([]byte(cleanText), &summary); err != nil {
 		return nil, fmt.Errorf("failed to parse json from gemini: %w (raw: %s)", err, cleanText)
