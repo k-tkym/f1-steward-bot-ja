@@ -97,11 +97,22 @@ X（Twitter）にスレッド形式で投稿するためのデータとして使
 
 	var summary Summary
 	cleanText := string(textPart)
+	
+	// アプリケーション側での泥臭いサニタイズ
+	// 1. Markdownコードブロック（```json, ```）の完全除去
 	cleanText = strings.TrimPrefix(cleanText, "```json")
 	cleanText = strings.TrimPrefix(cleanText, "```")
 	cleanText = strings.TrimSuffix(cleanText, "```")
 	cleanText = strings.TrimSpace(cleanText)
+
+	// 2. AIによる誤ったエスケープ（\"）の除去
+	//    JSON内でのダブルクォートのエスケープだが、カテゴリ名や見出しに含まれる場合は単なるクォートとして扱う
+	cleanText = strings.ReplaceAll(cleanText, "\\\"", "\"")
+
+	// 3. 制御文字や生の改行の除去（JSON構造を破壊するため）
 	cleanText = strings.ReplaceAll(cleanText, "\n", " ")
+	cleanText = strings.ReplaceAll(cleanText, "\r", " ")
+	cleanText = strings.ReplaceAll(cleanText, "\t", " ")
 
 	if err := json.Unmarshal([]byte(cleanText), &summary); err != nil {
 		return nil, fmt.Errorf("failed to parse json from gemini: %w (raw: %s)", err, cleanText)
