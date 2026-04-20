@@ -140,7 +140,7 @@ func main() {
 
 		// --- スレッド構築用のバッファ ---
 		var tweetBuffer strings.Builder
-		limit := 130 // 安全のための文字数制限
+		limit := 110 // 安全のための文字数制限
 
 		// 補助関数: バッファをスレッドに追加
 		flushBuffer := func(prefix string) {
