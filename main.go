@@ -138,61 +138,90 @@ func main() {
 		var threads []string
 		threads = append(threads, tweet1)
 
-		// --- 要点と詳細（動的分割） ---
+		// --- スレッド構築用のバッファ ---
+		var tweetBuffer strings.Builder
+		limit := 130 // 安全のための文字数制限
+
+		// 補助関数: バッファをスレッドに追加
+		flushBuffer := func(prefix string) {
+			txt := strings.TrimSpace(tweetBuffer.String())
+			// 見出しのみ（内容なし）の場合は投稿しない
+			if txt == "" || txt == "【要点・詳細】" || txt == "【要点・続き】" {
+				tweetBuffer.Reset()
+				return
+			}
+			threads = append(threads, prefix+txt)
+			tweetBuffer.Reset()
+		}
+
+		// --- 要点と詳細（高度な分割） ---
 		keyPointsArr := summary.GetKeyPoints()
 		if len(keyPointsArr) > 0 {
-			bodyPrefix := "【要点・詳細】\n"
-			currentTweetBody := bodyPrefix
-			
-			for i, point := range keyPointsArr {
+			tweetBuffer.WriteString("【要点・詳細】\n")
+			for _, point := range keyPointsArr {
 				pointLine := fmt.Sprintf("- %s\n", point)
-				// 日本語Twitterの限界である140文字ギリギリまで詰め込む
-				if len([]rune(currentTweetBody+pointLine)) > 140 {
-					// 現在のバッファを投稿用に追加
-					threads = append(threads, strings.TrimSpace(currentTweetBody))
-					// 次のツイートの準備
-					currentTweetBody = "【要点・続き】\n" + pointLine
-				} else {
-					currentTweetBody += pointLine
+				
+				// 1つの項目自体が制限を超える場合は、項目を分割
+				runes := []rune(pointLine)
+				if len(runes) > limit-10 {
+					// 現在のバッファに「見出し以外の内容」がある場合のみ出す
+					txt := strings.TrimSpace(tweetBuffer.String())
+					if txt != "【要点・詳細】" && txt != "【要点・続き】" {
+						flushBuffer("")
+					} else {
+						tweetBuffer.Reset() // 見出しのみなら一旦リセット
+					}
+
+					// 長文項目を刻んで追加
+					for start := 0; start < len(runes); start += (limit - 15) {
+						end := start + (limit - 15)
+						if end > len(runes) {
+							end = len(runes)
+						}
+						part := string(runes[start:end])
+						if start == 0 {
+							threads = append(threads, "【要点・詳細】\n"+part)
+						} else {
+							threads = append(threads, "【要点・続き】\n"+part)
+						}
+					}
+					// 次の項目のための接頭辞をセット
+					tweetBuffer.WriteString("【要点・続き】\n")
+					continue
 				}
 
-				// 最後の要素の場合、残りを追加
-				if i == len(keyPointsArr)-1 {
-					threads = append(threads, strings.TrimSpace(currentTweetBody))
+				// バッファに追加すると制限を超えるかチェック
+				if len([]rune(tweetBuffer.String()+pointLine)) > limit {
+					flushBuffer("")
+					tweetBuffer.WriteString("【要点・続き】\n")
 				}
+				tweetBuffer.WriteString(pointLine)
+			}
+			flushBuffer("")
+		}
+
+		// --- 補足データ（高度な分割） ---
+		if summary.ExtraInfo != "" {
+			info := fmt.Sprintf("【補足データ】\n📌 %s", summary.ExtraInfo)
+			runes := []rune(info)
+			for start := 0; start < len(runes); start += (limit - 5) {
+				end := start + (limit - 5)
+				if end > len(runes) {
+					end = len(runes)
+				}
+				threads = append(threads, string(runes[start:end]))
 			}
 		}
 
-		// --- 補足とリンク（動的分割） ---
-		if summary.ExtraInfo != "" || doc.URL != "" {
-			bodyPrefix := "【補足データ】\n"
-			metaStr := ""
-			if summary.ExtraInfo != "" {
-				metaStr = fmt.Sprintf("📌 %s", summary.ExtraInfo)
-			}
-			
-			linkPart := ""
-			if doc.URL != "" {
-				linkPart = "\n\n📄 PDFリンク: " + doc.URL
-			}
+		// --- 公式ソース ---
+		if doc.URL != "" {
+			threads = append(threads, "【公式ソース】\n📄 PDF: "+doc.URL)
+		}
 
-			fullMetaContent := bodyPrefix + metaStr + linkPart
-			// リンク(23文字換算)を除いたテキスト部分が長い場合は分割
-			// ※ここでは簡略化のため、全体が長い場合に分割する
-			if len([]rune(fullMetaContent)) > 135 {
-				// 前半（テキスト）
-				tweet3 := bodyPrefix + metaStr
-				if len([]rune(tweet3)) > 135 {
-					tweet3 = string([]rune(tweet3)[:132]) + "..."
-				}
-				threads = append(threads, tweet3)
-				// 後半（リンクのみ）
-				if doc.URL != "" {
-					threads = append(threads, "【公式ソース】\n📄 PDF: "+doc.URL)
-				}
-			} else if fullMetaContent != bodyPrefix {
-				threads = append(threads, fullMetaContent)
-			}
+		// --- スレッドに最終仕上げ（番号付与） ---
+		total := len(threads)
+		for idx := range threads {
+			threads[idx] = fmt.Sprintf("%s (%d/%d)", threads[idx], idx+1, total)
 		}
 
 		log.Printf("Posting thread (%d tweets) for %s...\n", len(threads), doc.Title)

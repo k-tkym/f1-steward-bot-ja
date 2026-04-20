@@ -61,6 +61,7 @@ func (e *APIError) Error() string {
 }
 
 func (c *Client) PostTweet(text string, replyToID string) (string, error) {
+	log.Printf("--- Posting Tweet (ReplyTo: %s) ---\n%s\n----------------------------------\n", replyToID, text)
 	reqBody := TweetRequest{
 		Text: text,
 	}
@@ -107,8 +108,8 @@ func (c *Client) PostThread(tweets []string) ([]string, error) {
 
 	for i, t := range tweets {
 		if i > 0 {
-			// 成功したツイートの間にも3秒程度のベースディレイを設ける（スパム判定回避）
-			time.Sleep(3 * time.Second)
+			// スレッド内連投制限を避けるため10秒待機
+			time.Sleep(10 * time.Second)
 		}
 
 		var id string
