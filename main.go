@@ -231,15 +231,11 @@ func main() {
 		}
 
 		st.MarkProcessed(doc.URL)
-		hasUpdates = true
+		if err := st.Save(StateFile); err != nil {
+			log.Printf("ERROR: failed to save state: %v\n", err)
+		}
+		log.Printf("State saved after processing %s\n", doc.Title)
 	}
 
-	if hasUpdates {
-		if err := st.Save(StateFile); err != nil {
-			log.Fatalf("failed to save state: %v", err)
-		}
-		log.Println("State saved.")
-	} else {
-		log.Println("No new documents found.")
-	}
+	log.Println("All documents processed.")
 }
