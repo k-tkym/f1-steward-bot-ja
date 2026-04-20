@@ -146,9 +146,8 @@ func main() {
 			
 			for i, point := range keyPointsArr {
 				pointLine := fmt.Sprintf("- %s\n", point)
-				// 新しい行を追加しても制限（140文字）を超えないかチェック
-				// 余裕を見て130文字程度で分割
-				if len([]rune(currentTweetBody+pointLine)) > 130 {
+				// 日本語Twitterの限界である140文字ギリギリまで詰め込む
+				if len([]rune(currentTweetBody+pointLine)) > 140 {
 					// 現在のバッファを投稿用に追加
 					threads = append(threads, strings.TrimSpace(currentTweetBody))
 					// 次のツイートの準備
